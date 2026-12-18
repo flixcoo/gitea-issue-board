@@ -300,7 +300,22 @@ function render() {
       footer,
     );
   });
+  // Keep scroll positions across re-renders (e.g. after moving an issue),
+  // but only while the same repo + scope is shown.
+  const viewKey = `${state.repo}:${state.scope}`;
+  const scrolls = new Map();
+  if (board.dataset.view === viewKey) {
+    for (const list of board.querySelectorAll('.col-list')) scrolls.set(list.dataset.col, list.scrollTop);
+  }
+  const scrollLeft = board.dataset.view === viewKey ? board.scrollLeft : 0;
+
   board.replaceChildren(...cols);
+  board.dataset.view = viewKey;
+  for (const list of board.querySelectorAll('.col-list')) {
+    const top = scrolls.get(list.dataset.col);
+    if (top) list.scrollTop = top;
+  }
+  board.scrollLeft = scrollLeft;
 
   const canWrite = state.board.repo.canWrite;
   for (const list of board.querySelectorAll('.col-list')) {
