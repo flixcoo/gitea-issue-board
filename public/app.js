@@ -13,6 +13,10 @@ const state = {
   loadedAt: 0,
   dragging: false,
   sortables: [],
+  // Card order set by drag & drop, per column key. Kept only in memory (until a reload),
+  // so dropped cards stay where they were dropped instead of jumping to their sorted position.
+  manualOrder: new Map(),
+  manualOrderView: null,
 };
 
 // ---------- helpers ----------
@@ -184,6 +188,35 @@ function issuesFor(col) {
   });
 }
 
+function viewKey() {
+  return `${state.repo}:${state.scope}`;
+}
+
+function applyManualOrder(col, issues) {
+  if (state.manualOrderView !== viewKey()) return issues;
+  const order = state.manualOrder.get(col.key);
+  if (!order) return issues;
+  const pos = new Map(order.map((n, i) => [n, i]));
+  // Stable sort: manually placed cards in their order, everything else afterwards in default order.
+  return issues
+    .map((issue, i) => ({ issue, i }))
+    .sort((a, b) => (pos.get(a.issue.number) ?? Infinity) - (pos.get(b.issue.number) ?? Infinity) || a.i - b.i)
+    .map((x) => x.issue);
+}
+
+function rememberOrder(...lists) {
+  if (state.manualOrderView !== viewKey()) {
+    state.manualOrder.clear();
+    state.manualOrderView = viewKey();
+  }
+  for (const list of lists) {
+    state.manualOrder.set(
+      list.dataset.col,
+      [...list.querySelectorAll('.card')].map((c) => Number(c.dataset.number)),
+    );
+  }
+}
+
 function matchesFilter(issue) {
   const q = state.filter.trim().toLowerCase();
   if (!q) return true;
@@ -275,7 +308,7 @@ function render() {
   $('empty-state').hidden = true;
 
   const cols = columns().map((col) => {
-    const issues = issuesFor(col);
+    const issues = applyManualOrder(col, issuesFor(col));
     const visible = issues.filter(matchesFilter);
     const header = el(
       'header',
@@ -302,15 +335,15 @@ function render() {
   });
   // Keep scroll positions across re-renders (e.g. after moving an issue),
   // but only while the same repo + scope is shown.
-  const viewKey = `${state.repo}:${state.scope}`;
+  const view = viewKey();
   const scrolls = new Map();
-  if (board.dataset.view === viewKey) {
+  if (board.dataset.view === view) {
     for (const list of board.querySelectorAll('.col-list')) scrolls.set(list.dataset.col, list.scrollTop);
   }
-  const scrollLeft = board.dataset.view === viewKey ? board.scrollLeft : 0;
+  const scrollLeft = board.dataset.view === view ? board.scrollLeft : 0;
 
   board.replaceChildren(...cols);
-  board.dataset.view = viewKey;
+  board.dataset.view = view;
   for (const list of board.querySelectorAll('.col-list')) {
     const top = scrolls.get(list.dataset.col);
     if (top) list.scrollTop = top;
@@ -322,7 +355,6 @@ function render() {
     state.sortables.push(
       Sortable.create(list, {
         group: 'issues',
-        sort: false,
         disabled: !canWrite,
         animation: 150,
         ghostClass: 'card-ghost',
@@ -330,6 +362,8 @@ function render() {
         onStart: () => (state.dragging = true),
         onEnd: (evt) => {
           state.dragging = false;
+          if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
+          rememberOrder(evt.from, evt.to);
           if (evt.from === evt.to) return;
           moveIssue(Number(evt.item.dataset.number), evt.from.dataset.col, evt.to.dataset.col);
         },
@@ -406,6 +440,7 @@ async function loadBoard({ silent = false } = {}) {
   }
   if (!silent) {
     $('board').classList.add('loading');
+    state.manualOrder.clear();
   }
   try {
     const board = await api(`${repoApiPath()}/board`);
