@@ -255,6 +255,33 @@ function labelChip(label) {
   return chip;
 }
 
+const ICONS = {
+  branch:
+    'M5 3.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm0 2.122a2.25 2.25 0 1 0-1.5 0v5.256a2.25 2.25 0 1 0 1.5 0V9.5' +
+    'h2.75A2.25 2.25 0 0 0 10 7.25v-.878a2.25 2.25 0 1 0-1.5 0v.878a.75.75 0 0 1-.75.75H5V5.372Zm4.25-.872' +
+    'a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z',
+  comment:
+    'M1 2.75C1 1.784 1.784 1 2.75 1h10.5c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 13.25 12H9.06l-2.573 2.573' +
+    'A1.458 1.458 0 0 1 4 13.543V12H2.75A1.75 1.75 0 0 1 1 10.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25' +
+    '.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h4.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0' +
+    '-.25-.25Z',
+};
+
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'icon');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', ICONS[name]);
+  path.setAttribute('fill', 'currentColor');
+  svg.append(path);
+  return svg;
+}
+
 function card(issue, col) {
   const labels = issue.labels.filter((l) => col.kind === 'closed' || scopeOf(l.name) !== state.scope);
   return el(
@@ -270,8 +297,13 @@ function card(issue, col) {
       'div',
       { class: 'card-meta' },
       el('span', { class: 'card-number' }, `#${issue.number}`),
+      issue.hasBranch
+        ? el('span', { class: 'card-branch', title: t('card.branch'), 'aria-label': t('card.branch') }, icon('branch'))
+        : null,
       issue.milestone ? el('span', { class: 'card-milestone', title: t('card.milestone') }, `◷ ${issue.milestone}`) : null,
-      issue.comments ? el('span', { class: 'card-comments', title: t('card.comments') }, `💬 ${issue.comments}`) : null,
+      issue.comments
+        ? el('span', { class: 'card-comments', title: t('card.comments') }, icon('comment'), String(issue.comments))
+        : null,
       el(
         'span',
         { class: 'card-assignees' },

@@ -6,7 +6,7 @@ import session from 'express-session';
 import createMemoryStore from 'memorystore';
 import { config } from './config.js';
 import { GiteaError, authorizeUrl, createApi, exchangeCode, refreshAccessToken } from './gitea.js';
-import { mapIssue, mapLabel, planMove, sameIds, scopeOf } from './board.js';
+import { issuesWithBranch, mapIssue, mapLabel, planMove, sameIds, scopeOf } from './board.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MemoryStore = createMemoryStore(session);
@@ -167,12 +167,14 @@ async function loadLabels(gitea, req) {
 api.get('/repos/:owner/:repo/board', async (req, res) => {
   const gitea = await getApi(req);
   const base = repoPath(req);
-  const [repo, labels, open, closed] = await Promise.all([
+  const [repo, labels, open, closed, branches] = await Promise.all([
     gitea.get(base),
     loadLabels(gitea, req),
     gitea.paginate(`${base}/issues`, { state: 'open', type: 'issues' }),
     gitea.paginate(`${base}/issues`, { state: 'closed', type: 'issues' }, config.closedLimit),
+    gitea.paginate(`${base}/branches`).catch(() => []), // e.g. empty repo or missing permission
   ]);
+  const branchNumbers = issuesWithBranch(branches.map((b) => b.name));
   res.json({
     repo: {
       fullName: repo.full_name,
@@ -181,7 +183,7 @@ api.get('/repos/:owner/:repo/board', async (req, res) => {
     },
     labels,
     scopes: [...new Set(labels.map((l) => l.scope).filter(Boolean))].sort(),
-    issues: [...open, ...closed].filter((i) => !i.pull_request).map(mapIssue),
+    issues: [...open, ...closed].filter((i) => !i.pull_request).map((i) => mapIssue(i, branchNumbers)),
     closedLimit: config.closedLimit,
   });
 });
@@ -212,7 +214,10 @@ api.post('/repos/:owner/:repo/issues/:index/move', async (req, res) => {
   }
   if (issue.state !== plan.state) await gitea.patch(issuePath, { state: plan.state });
 
-  res.json(mapIssue(await gitea.get(issuePath)));
+  const moved = mapIssue(await gitea.get(issuePath));
+  // Branches are not loaded here: leave the flag out so the client keeps its previous value.
+  if (!moved.hasBranch) delete moved.hasBranch;
+  res.json(moved);
 });
 
 app.use('/api', api);

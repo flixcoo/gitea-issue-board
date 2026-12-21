@@ -15,7 +15,27 @@ export function mapLabel(l) {
   };
 }
 
-export function mapIssue(i) {
+/**
+ * Issue numbers a branch name refers to. Recognised forms (per path segment):
+ * "123-fix-login", "123_fix", "123", "issue-123", "issue_123-foo", "issues/123", "#123", "gh-123".
+ * A number followed by "." or another digit (e.g. "release-1.2") is not counted.
+ */
+export function issueNumbersInBranch(name) {
+  const numbers = new Set();
+  const re = /(?:^|[/#]|issues?[-_/]?|gh-)(\d+)(?=$|[-_/])/gi;
+  for (const m of String(name).matchAll(re)) numbers.add(Number(m[1]));
+  return numbers;
+}
+
+/** Set of issue numbers referenced by any of the given branch names. */
+export function issuesWithBranch(branchNames) {
+  const numbers = new Set();
+  for (const name of branchNames) for (const n of issueNumbersInBranch(name)) numbers.add(n);
+  return numbers;
+}
+
+export function mapIssue(i, branchNumbers) {
+  const ref = String(i.ref || '').replace(/^refs\/heads\//, '');
   return {
     number: i.number,
     title: i.title,
@@ -28,6 +48,7 @@ export function mapIssue(i) {
     comments: i.comments,
     updatedAt: i.updated_at,
     closedAt: i.closed_at,
+    hasBranch: !!ref || !!branchNumbers?.has(i.number),
   };
 }
 
